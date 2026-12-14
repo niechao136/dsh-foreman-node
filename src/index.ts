@@ -284,7 +284,11 @@ function run(ctx: Context, config: NodeConfig): Running {
  * The port is the hub's: the end of the reverse forward that a browser on the hub dials. The token is this process's
  * launch token, taken from the same place the device's own page reads it — so the address the hub shows is the one a
  * person would have had to walk over to this machine to read. Nothing is invented: a build with no connection service
- * reports a page with no token, and an unstarted tunnel reports `connecting` rather than a port nobody answers on.
+ * reports a page with no token.
+ *
+ * The port is reported even while the tunnel is down, because it is configuration and does not change. `state` is what
+ * says whether anything is listening there, and the hub must gate the address on it — port and token together are not
+ * an invitation to dial.
  */
 export function pageAccess(config: NodeConfig, expose: Expose | undefined, ctx: Context): PageAccess {
   if (!config.expose.enabled) return { state: 'off' }
