@@ -21,7 +21,7 @@ import { registerNodeRoutes, type AccessAnswer, type RouteHost } from './routes.
 import { builtInAnswer, FALLBACK_PRESET, type PresetAnswer, type PresetOption } from './presets.ts'
 import { Tunnel } from './tunnel.ts'
 import { JobSessions } from './session.ts'
-import type { Frame } from './protocol.ts'
+import type { Frame, PageAccess } from './protocol.ts'
 
 /**
  * DSH's loader publishes this when a save changes only volatile values.
@@ -228,6 +228,9 @@ export async function apply(ctx: Context, raw: ConfigInput): Promise<void> {
 /** Build, start and describe one run of the device from a complete configuration. */
 function run(ctx: Context, config: NodeConfig): Running {
   const jobs = new JobSessions(ctx, config.jobPreset)
+  // Declared before the client: the page closure reads it on every frame, and a heartbeat that fires while the tunnel
+  // is still being built should see `undefined`, not a hole in the scope.
+  let expose: Expose | undefined
   const client = new NodeClient({
     url: hubUrlOf(config),
     deviceId: config.deviceId,
@@ -235,6 +238,7 @@ function run(ctx: Context, config: NodeConfig): Running {
     version: VERSION,
     roots: () => config.roots.map(root => ({ project: root.project, path: root.path })),
     running: () => jobs.running(),
+    page: () => pageAccess(config, expose, ctx),
     heartbeatMs: config.heartbeatMs,
     reconnectMs: config.reconnectMs,
     outboxFile: outboxFile(),
@@ -254,7 +258,7 @@ function run(ctx: Context, config: NodeConfig): Running {
   else tunnel.start()
   // Publishing this machine's page is the other direction and its own process. A hub that refuses the port costs
   // the device its page, never its work, so this is started beside the connection and not in front of it.
-  const expose = config.expose.enabled
+  expose = config.expose.enabled
     ? new Expose({ ssh: config.ssh, remotePort: config.expose.remotePort, localPort: () => ctx.get('webServer')?.port,
       log: text => ctx.logger.warn('%s', text),
       onState: (state, failure) => {
@@ -274,7 +278,22 @@ function run(ctx: Context, config: NodeConfig): Running {
  * Reading a credential file or a log would be a second, worse implementation of the same thing — and on a host with
  * no connection service (headless, CLI) there is no token at all, which is what `token: undefined` reports.
  */
-export function accessOf(child: Context, host: RouteHost): AccessAnswer {
+/**
+ * What this device tells the hub about its own page.
+ *
+ * The port is the hub's: the end of the reverse forward that a browser on the hub dials. The token is this process's
+ * launch token, taken from the same place the device's own page reads it — so the address the hub shows is the one a
+ * person would have had to walk over to this machine to read. Nothing is invented: a build with no connection service
+ * reports a page with no token, and an unstarted tunnel reports `connecting` rather than a port nobody answers on.
+ */
+export function pageAccess(config: NodeConfig, expose: Expose | undefined, ctx: Context): PageAccess {
+  if (!config.expose.enabled) return { state: 'off' }
+  const state = expose?.state() ?? 'idle'
+  const token = accessOf(ctx, { port: ctxPort(ctx) ?? config.expose.remotePort }).token
+  return { state: state === 'idle' ? 'connecting' : state, port: config.expose.remotePort, ...(token === undefined ? {} : { token }) }
+}
+
+export function accessOf(child: Context, host: Pick<RouteHost, 'port' | 'protocol'>): AccessAnswer {
   const protocol = host.protocol === 'https:' ? 'https:' : 'http:'
   const port = ctxPort(child) ?? (typeof host.port === 'number' ? host.port : undefined)
   const token = (() => {

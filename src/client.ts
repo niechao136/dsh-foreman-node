@@ -9,7 +9,7 @@
  * Nothing in this file writes a ledger, reads a policy, or opens a database — a device has none of those.
  */
 import { FOREMAN_PROTOCOL_VERSION, FrameDedupe, encodeFrame, parseFrame, type Frame, type HeartbeatFrame, type HelloFrame,
-  type ReportFrame, type ReportDetail, type PartFrame, type Root, type AcceptedFrame, type AckFrame } from './protocol.ts'
+  type PageAccess, type ReportFrame, type ReportDetail, type PartFrame, type Root, type AcceptedFrame, type AckFrame } from './protocol.ts'
 import { CAPABILITIES } from './protocol.ts'
 import { FrameOutbox } from './outbox.ts'
 
@@ -36,6 +36,13 @@ export interface NodeClientInput {
   roots: () => Root[]
   /** The assignments this device currently holds. Reported on every hello so the hub aligns instead of guessing. */
   running: () => string[]
+  /**
+   * Where this machine publishes its page, asked at every hello and every heartbeat.
+   *
+   * Asked, not remembered: a restart mints a new token and a tunnel can drop between two beats, so the only honest
+   * answer is the one measured when the frame is built. Absent keeps the field off the wire entirely.
+   */
+  page?: () => PageAccess
   /** Handles frames the hub sends. */
   onFrame: (frame: Frame) => void
   /** Milliseconds before the first reconnect; doubles up to `maxReconnectMs`. */
@@ -200,7 +207,8 @@ export class NodeClient {
 
   private hello(): void {
     const frame: HelloFrame = { v: FOREMAN_PROTOCOL_VERSION, type: 'hello', frameId: nextFrameId('hello'), deviceId: this.input.deviceId,
-      token: this.input.token, version: this.input.version, capabilities: [...CAPABILITIES], roots: this.input.roots(), running: this.input.running() }
+      token: this.input.token, version: this.input.version, capabilities: [...CAPABILITIES], roots: this.input.roots(), running: this.input.running(),
+      ...(this.input.page === undefined ? {} : { page: this.input.page() }) }
     this.send(frame)
   }
 
@@ -208,7 +216,8 @@ export class NodeClient {
     if (this.heartbeatTimer !== undefined) clearInterval(this.heartbeatTimer)
     this.heartbeatTimer = setInterval(() => {
       const frame: HeartbeatFrame = { v: FOREMAN_PROTOCOL_VERSION, type: 'heartbeat', frameId: nextFrameId('heartbeat'),
-        deviceId: this.input.deviceId, running: this.input.running().length }
+        deviceId: this.input.deviceId, running: this.input.running().length,
+        ...(this.input.page === undefined ? {} : { page: this.input.page() }) }
       this.send(frame)
     }, this.input.heartbeatMs ?? 15_000)
     this.heartbeatTimer.unref?.()

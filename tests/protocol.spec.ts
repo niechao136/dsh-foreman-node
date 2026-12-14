@@ -37,7 +37,7 @@ it('takes each frameId once', () => {
 
 it('carries where the page is published on the hello', () => {
   const hello = { v: FOREMAN_PROTOCOL_VERSION, type: 'hello' as const, frameId: 'h1', deviceId: 'd', token: 't', version: '0.8.0',
-    capabilities: [...CAPABILITIES], roots: [], running: 0, page: { state: 'connected' as const, port: 13100, token: 'ab_-12' } }
+    capabilities: [...CAPABILITIES], roots: [], running: [], page: { state: 'connected' as const, port: 13100, token: 'ab_-12' } }
   expect(parseFrame(encodeFrame(hello))).toEqual(hello)
   expect(CAPABILITIES).toContain('page.access')
 })
