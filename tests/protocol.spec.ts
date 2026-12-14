@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { FOREMAN_PROTOCOL_VERSION, FrameDedupe, FrameError, MAX_FRAME_BYTES, encodeFrame, parseFrame } from '../src/protocol.ts'
+import { CAPABILITIES, FOREMAN_PROTOCOL_VERSION, FrameDedupe, FrameError, MAX_FRAME_BYTES, encodeFrame, parseFrame,
+  readPageAccess } from '../src/protocol.ts'
 
 const assign = { v: FOREMAN_PROTOCOL_VERSION, type: 'assign' as const, frameId: 'f1', assignmentId: 'a1', ticketId: 't1',
   directory: 'D:\\工作\\我的 项目', text: 'do it', attachments: [], permissionPreset: 'workspace-write' }
@@ -32,4 +33,23 @@ it('refuses a frame with no frameId', () => {
 it('takes each frameId once', () => {
   const dedupe = new FrameDedupe(new Set())
   expect([dedupe.take('f1'), dedupe.take('f1'), dedupe.take('f2')]).toEqual([true, false, true])
+})
+
+it('carries where the page is published on the hello', () => {
+  const hello = { v: FOREMAN_PROTOCOL_VERSION, type: 'hello' as const, frameId: 'h1', deviceId: 'd', token: 't', version: '0.8.0',
+    capabilities: [...CAPABILITIES], roots: [], running: 0, page: { state: 'connected' as const, port: 13100, token: 'ab_-12' } }
+  expect(parseFrame(encodeFrame(hello))).toEqual(hello)
+  expect(CAPABILITIES).toContain('page.access')
+})
+
+it('reads a page it can trust and drops the rest instead of guessing', () => {
+  expect(readPageAccess({ state: 'connected', port: 13100, token: 'ab_-12' })).toEqual({ state: 'connected', port: 13100, token: 'ab_-12' })
+  expect(readPageAccess({ state: 'off' })).toEqual({ state: 'off' })
+  // A broken field drops the whole page: no panel line beats a panel line that dials nowhere.
+  expect(readPageAccess({ state: 'connected', port: 0 })).toBeUndefined()
+  expect(readPageAccess({ state: 'connected', port: 65536 })).toBeUndefined()
+  expect(readPageAccess({ state: 'connected', port: 13100, token: '../../etc/passwd' })).toBeUndefined()
+  expect(readPageAccess({ state: 'nonsense' })).toBeUndefined()
+  expect(readPageAccess(undefined)).toBeUndefined()
+  expect(readPageAccess('connected')).toBeUndefined()
 })

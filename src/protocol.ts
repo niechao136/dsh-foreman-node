@@ -53,8 +53,26 @@ export const CAPABILITIES = [
   'read.transcript',
   /** A device understands `assign` frames whose text carries completion criteria. */
   'assign.criteria',
+  /** The device reports where its own page is published, and the token that opens it. */
+  'page.access',
 ] as const
 export type Capability = typeof CAPABILITIES[number]
+
+/**
+ * Where this machine's page can be reached from the hub, and what opens it.
+ *
+ * Both halves are the device's alone: the port is the loopback end of its reverse forward, and the token is the
+ * launch token only this process knows. A hub prints the address from these two facts rather than a URL it received,
+ * so a device cannot hand it a link to somewhere else.
+ */
+export interface PageAccess {
+  /** `off` is a device that does not publish at all; `connecting` covers a tunnel that has not come up yet. */
+  state: 'off' | 'connecting' | 'connected' | 'failed'
+  /** The port the hub listens on, on its own loopback. Absent when the device does not publish. */
+  port?: number
+  /** This process's launch token. Absent on a host with no web UI, which has nothing to open. */
+  token?: string
+}
 
 /** First frame a device sends on every connection; it states what it is running so the hub can align, rather than guess. */
 export interface HelloFrame extends Base {
@@ -66,12 +84,16 @@ export interface HelloFrame extends Base {
   capabilities?: Capability[]
   roots: Root[]
   running: string[]
+  /** Where this device publishes its page; a hub that predates this field ignores it. */
+  page?: PageAccess
 }
 
 export interface HeartbeatFrame extends Base {
   type: 'heartbeat'
   deviceId: string
   running: number
+  /** Same facts as the hello, re-read every beat so a restart reaches the hub within one interval. */
+  page?: PageAccess
 }
 
 /** A task for the device. `text` is finished on the hub side: no resource pointer, no hub path. */
@@ -236,6 +258,25 @@ export function parseFrame(text: string): Frame {
 /** Whether a peer that announced `capabilities` implements `capability`; an older peer announces none. */
 export const supports = (capabilities: readonly Capability[] | undefined, capability: Capability): boolean =>
   (capabilities ?? []).includes(capability)
+
+/**
+ * Reads a `page` field off the wire, or nothing.
+ *
+ * The hub draws a link and copies a token out of this, so it trusts none of it: a port that is not a port, or a token
+ * that is not base64url, drops the whole field. Half a page in a panel is worse than no page — someone would dial it.
+ */
+export function readPageAccess(value: unknown): PageAccess | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const raw = value as Record<string, unknown>
+  const state = raw['state']
+  if (state !== 'off' && state !== 'connecting' && state !== 'connected' && state !== 'failed') return undefined
+  const port = raw['port']
+  if (port !== undefined && (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)) return undefined
+  const token = raw['token']
+  if (token !== undefined && (typeof token !== 'string' || !/^[A-Za-z0-9_-]{4,256}$/.test(token))) return undefined
+  return { state, ...(port === undefined ? {} : { port }), ...(token === undefined ? {} : { token }) }
+}
+
 /** Remembers the frame ids a peer has already acted on, so a retried frame does nothing twice. */
 export class FrameDedupe {
   constructor(private readonly seen: Set<string> = new Set()) {}
