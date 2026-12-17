@@ -99,6 +99,8 @@ function DevicePage({ form, t, initialKeys, keysFailed: prefailed, initialAccess
   const [presets, setPresets] = useState<PresetAnswer | undefined>(initialPresets)
   const [checked, setChecked] = useState<PortCheckAnswer>()
   const [checking, setChecking] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [syncNotice, setSyncNotice] = useState<string>()
   const [notice, setNotice] = useState<string>()
 
   // The form's value is the saved truth; the draft is what a person is editing on top of it, so it is only adopted
@@ -155,6 +157,16 @@ function DevicePage({ form, t, initialKeys, keysFailed: prefailed, initialAccess
       const ok = await form.mutate(editsOf(draft), form.state.revision)
       setNotice(ok ? t('saved') : t('saveFailed'))
     } catch { setNotice(t('saveFailed')) }
+  }
+
+  const syncNow = async () => {
+    setSyncing(true)
+    setSyncNotice(undefined)
+    try {
+      const answer = await ask<{ synced: boolean }>('sync', { method: 'POST' })
+      setSyncNotice(answer.synced ? t('accessSyncSent') : t('accessSyncUnavailable'))
+    } catch { setSyncNotice(t('accessSyncFailed')) }
+    finally { setSyncing(false) }
   }
 
   // `unavailable` is terminal, not a wait: the host has decided this client never gets the namespace (a remote browser
@@ -318,6 +330,10 @@ function DevicePage({ form, t, initialKeys, keysFailed: prefailed, initialAccess
       {urls.published !== undefined && <label className="dtn-field">{t('accessPublished')}
         <input data-node-access-published readOnly value={urls.published} />
       </label>}
+      <button type="button" data-node-sync data-syncing={syncing ? 'true' : undefined} disabled={syncing}
+        onClick={() => { void syncNow() }}>{t('accessSync')}</button>
+      <p className="dtn-hint">{t('accessSyncHint')}</p>
+      {syncNotice !== undefined && <p data-node-sync-notice className="dtn-note">{syncNotice}</p>}
     </section>
 
     <section data-section="jobs" className="dtn-section">

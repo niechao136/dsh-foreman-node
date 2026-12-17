@@ -43,7 +43,7 @@ declare module '@deepseek-ai/cordis' {
  * is missing, and a device that cannot say what it is would be rejected. `tests/version.spec.ts` pins the two
  * together, because this constant silently drifted three releases behind.
  */
-export const VERSION = '0.8.0'
+export const VERSION = '0.9.0'
 
 /**
  * Configuration of one device, from the `dsh-foreman-node` entry in the profile's patch.
@@ -196,14 +196,18 @@ export async function apply(ctx: Context, raw: ConfigInput): Promise<void> {
   // The configuration page has to work on a device that is not configured yet — that is precisely when someone opens
   // it — so the routes go up before the check below, not after it. `webServer` is injected optionally rather than
   // listed in `inject`: a headless or CLI DSH has no web server and must still take work, losing only the page.
+  let running: Running | undefined
   ctx.inject(['webServer'], child => {
     // The service shape is declared locally rather than imported from `@deepseek-ai/dsh-host-webserver`: the device
     // package stays thin, and this plugin needs two members of that service, not its whole surface.
     const host = (child as unknown as { webServer: RouteHost }).webServer
     child.effect(() => registerNodeRoutes(host, sshDirectory(), undefined, () => accessOf(child, host),
-      () => presetsOf(child)))
+      () => presetsOf(child), () => running?.client.syncNow()))
+    // This callback is the moment a token can first exist — the web server only now has a port for `accessOf` to
+    // mint one for. A run that already started (and said its hello with no token) should not make the hub wait a
+    // whole heartbeat to see it. `syncNow` is a no-op before the connection is open, so the early call is harmless.
+    running?.client.syncNow()
   })
-  let running: Running | undefined
   const stop = (): void => { running?.stop(); running = undefined }
   const start = (): void => {
     stop()
@@ -263,6 +267,9 @@ function run(ctx: Context, config: NodeConfig): Running {
       log: text => ctx.logger.warn('%s', text),
       onState: (state, failure) => {
         ctx.logger.info('dsh-foreman-node expose: %s', failure === undefined ? state : `${state} (${failure})`)
+        // The hub's "page" line is only as fresh as the last heartbeat; a tunnel that just came up is exactly the
+        // moment that line is worth showing, so say so on the next tick rather than at the end of the interval.
+        client.syncNow()
       } })
     : undefined
   expose?.start()

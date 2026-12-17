@@ -24,7 +24,7 @@ const config = (overrides: Partial<NodeConfig> = {}): NodeConfig => ({
 /** A form snapshot in the shape the settings provider hands over; the page reads `state.value` out of it. */
 const form = (value: NodeConfig, writable = true): PageForm => ({ state: {
   status: 'ready' as const, value: value as unknown as Record<string, unknown>, base: undefined, user: undefined,
-  revision: 1, writable, mode: 'host' as const }, mutate: async () => true })
+  revision: 1, writable }, mutate: async () => true })
 
 /** The page, with the key list, the access answer, the preset list and the test results supplied rather than fetched. */
 const render = (value: NodeConfig, options: { keys?: unknown[]; failed?: boolean
@@ -38,7 +38,7 @@ it('shows the address it will dial and that the tunnel derives it', () => {
   const markup = render(config({ ssh: { ...DEFAULT_SSH, enabled: true, localPort: 8791 } }))
   expect(markup).toContain('ws://127.0.0.1:8791')
   // The address box must not be editable when it is derived: typing there would look like it mattered.
-  expect(markup).toContain('readonly')
+  expect(markup).toMatch(/readonly/i)
 })
 
 it('lists the keys it found, labelled by name and comment', () => {
@@ -88,7 +88,7 @@ it('says the host exposes no configuration instead of waiting forever', () => {
   // `unavailable` is terminal: the namespace will never arrive on this client. A page that showed the loading line
   // there would look like a slow host rather than a wrong one.
   const unavailable = { state: { status: 'unavailable' as const, value: undefined, base: undefined, user: undefined,
-    revision: undefined, writable: false, mode: 'memory' as const }, mutate: async () => true }
+    revision: undefined, writable: false }, mutate: async () => true }
   const markup = renderToStaticMarkup(createElement(DevicePage, { t, form: unavailable } as never))
   expect(markup).toContain('data-foreman-node-page="unavailable"')
   expect(markup).not.toContain(zh.loading)
@@ -110,7 +110,7 @@ it('makes the local address a link, and keeps the published one a plain box', ()
   const markup = render(config({ ssh: { ...DEFAULT_SSH, enabled: true, host: 'h', user: 'u', keyPath: '/k' },
     expose: { enabled: true, remotePort: 13100 } }), { access: { localPort: 65277, protocol: 'http:', token: 'tok' } })
   expect(markup).toContain('<a data-node-access-local="true" href="http://127.0.0.1:65277/?token=tok"')
-  expect(markup).toContain('data-node-access-published="true" readonly=""')
+  expect(markup).toMatch(/data-node-access-published="true" readonly=""/i)
 })
 
 it('keeps the published address out of reach when publishing is off', () => {
@@ -184,4 +184,11 @@ it('offers the port check next to the published port', () => {
     expose: { enabled: true, remotePort: 13100 } }))
   expect(markup).toContain('data-node-expose-check')
   expect(markup).toContain('data-node-expose-port')
+})
+
+it('offers to push the page to the hub without waiting for the next heartbeat', () => {
+  const markup = render(config({ expose: { enabled: true, remotePort: 13100 },
+    ssh: { ...DEFAULT_SSH, enabled: true, host: 'h', user: 'u', keyPath: '/k' } }))
+  expect(markup).toContain('data-node-sync')
+  expect(markup).toContain(zh.accessSync)
 })

@@ -115,6 +115,19 @@ export class NodeClient {
     this.socket = undefined
   }
 
+  /**
+   * Send the heartbeat now instead of waiting for the interval.
+   *
+   * The hub already shows whatever the last frame carried; this only matters when the device knows something newer —
+   * a page that just became publishable, a tunnel that just connected. A heartbeat is the one frame that is safe to
+   * send at any time after the handshake, so this is a convenience for `page`, not a new protocol operation. Closed
+   * or connecting is a no-op: the hello that opens the next connection carries the same facts.
+   */
+  syncNow(): void {
+    if (this.socket === undefined || this.socket.readyState !== OPEN) return
+    this.beat()
+  }
+
   /** Send a frame now if the connection is open. Returns whether it went out, so a caller can retry later. */
   send(frame: Frame): boolean {
     if (this.socket === undefined || this.socket.readyState !== OPEN) return false
@@ -214,13 +227,16 @@ export class NodeClient {
 
   private startHeartbeat(): void {
     if (this.heartbeatTimer !== undefined) clearInterval(this.heartbeatTimer)
-    this.heartbeatTimer = setInterval(() => {
-      const frame: HeartbeatFrame = { v: FOREMAN_PROTOCOL_VERSION, type: 'heartbeat', frameId: nextFrameId('heartbeat'),
-        deviceId: this.input.deviceId, running: this.input.running().length,
-        ...(this.input.page === undefined ? {} : { page: this.input.page() }) }
-      this.send(frame)
-    }, this.input.heartbeatMs ?? 15_000)
+    this.heartbeatTimer = setInterval(() => this.beat(), this.input.heartbeatMs ?? 15_000)
     this.heartbeatTimer.unref?.()
+  }
+
+  /** Build one heartbeat from the facts right now and send it if the socket can carry it. */
+  private beat(): void {
+    const frame: HeartbeatFrame = { v: FOREMAN_PROTOCOL_VERSION, type: 'heartbeat', frameId: nextFrameId('heartbeat'),
+      deviceId: this.input.deviceId, running: this.input.running().length,
+      ...(this.input.page === undefined ? {} : { page: this.input.page() }) }
+    this.send(frame)
   }
 
   private receive(text: string): void {

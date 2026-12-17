@@ -88,3 +88,18 @@ it('reports the hub port and this process token, and never invents either', () =
   expect(pageAccess(exposeConfig(true), { state: () => 'failed' } as unknown as Expose, fakeCtx({ port: 65277 })))
     .toEqual({ state: 'failed', port: 13100 })
 })
+
+it('sends a heartbeat on demand when the socket is open, and does nothing when it is not', () => {
+  const wire = fakeSocket()
+  const client = new NodeClient({ ...base, connect: () => wire.socket, page: () => ({ state: 'connected', port: 13100, token: 'newtoken' }) })
+  // Closed: the request is dropped, not queued — a hello on the next open carries the same facts.
+  client.syncNow()
+  expect(wire.sent).toHaveLength(0)
+  client.start()
+  wire.open()
+  const afterOpen = wire.sent.length
+  client.syncNow()
+  expect(wire.sent.length).toBe(afterOpen + 1)
+  expect(wire.frames().at(-1)).toMatchObject({ type: 'heartbeat', page: { state: 'connected', port: 13100, token: 'newtoken' } })
+  client.stop()
+})

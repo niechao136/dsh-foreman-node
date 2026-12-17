@@ -224,7 +224,7 @@ export interface RouteHost {
  * mounted these routes, which is the only code that can see them.
  */
 export function registerNodeRoutes(host: RouteHost, directory: string, run: RunCommand = realRun,
-  access?: () => AccessAnswer, presets?: () => PresetAnswer): () => void {
+  access?: () => AccessAnswer, presets?: () => PresetAnswer, onSync?: () => void): () => void {
   return host.register({ kind: 'prefix', path: NODE_PREFIX, handler: async (req, res) => {
     // The guard runs before routing: an unauthenticated caller learns nothing about what exists here.
     if (!sameOrigin(req, host.port, host.protocol)) { json(res, 403, { error: 'Same-origin request required' }); return }
@@ -243,6 +243,15 @@ export function registerNodeRoutes(host: RouteHost, directory: string, run: RunC
         const answer: AccessAnswer = access?.()
           ?? { localPort: host.port, protocol: (host.protocol === 'https:' ? 'https:' : 'http:'), token: undefined }
         json(res, 200, answer)
+        return
+      }
+      if (url.pathname === `${NODE_PREFIX}/api/sync` && method === 'POST') {
+        // A heartbeat with no wait: the page that shows this device's address lives on the hub, so the person asking
+        // for it is not in front of this machine. Saying `synced: false` is honest when the caller mounted the routes
+        // without a connection, which is a headless host with nothing to publish anyway.
+        const synced = onSync !== undefined
+        onSync?.()
+        json(res, 200, { synced })
         return
       }
       if (url.pathname === `${NODE_PREFIX}/api/presets` && method === 'GET') {

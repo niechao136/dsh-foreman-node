@@ -6,7 +6,7 @@
  * prototype and need their `this`. A double built from arrow properties is pre-bound, so it cannot fail the way the
  * real one does. This file uses a class-shaped double and renders whatever `apply` registered.
  */
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { apply } from '../src/client/index.tsx'
@@ -63,7 +63,7 @@ function fakeContext(controller: Controller) {
 
 const ready = { status: 'ready', value: { url: 'wss://hub.example', deviceId: 'pc', token: '', roots: [],
   heartbeatMs: 15_000, reconnectMs: 1_000, ssh: { enabled: false, host: '', port: 22, user: '', keyPath: '',
-    remotePort: 8790, localPort: 8790 } }, base: undefined, user: undefined, revision: 1, writable: true, mode: 'host' }
+    remotePort: 8790, localPort: 8790 } }, base: undefined, user: undefined, revision: 1, writable: true }
 
 it('mounts a page that renders the saved configuration, not an error', () => {
   // Before the fix this threw `Cannot read properties of undefined (reading 'value')`: `apply` passed the raw
@@ -72,7 +72,7 @@ it('mounts a page that renders the saved configuration, not an error', () => {
   apply(ctx as never)
   const section = registered.find(entry => entry.name === 'settings.section')
   expect(section?.component).toBeDefined()
-  const markup = renderToStaticMarkup(createElement(section!.component as () => JSX.Element))
+  const markup = renderToStaticMarkup(createElement(section!.component as () => ReactElement))
   expect(markup).toContain('data-foreman-node-page="ready"')
 })
 
@@ -82,7 +82,7 @@ it('does not crash on a controller whose methods need their receiver', () => {
   const { ctx, registered } = fakeContext(new Controller(ready))
   apply(ctx as never)
   const markup = renderToStaticMarkup(createElement(registered.find(e => e.name === 'settings.section')!
-    .component as () => JSX.Element))
+    .component as () => ReactElement))
   expect(markup).toContain('data-node-save')
 })
 

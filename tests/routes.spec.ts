@@ -16,13 +16,13 @@ import { BUILT_IN_PRESETS } from '../src/presets.ts'
 type Handler = (req: never, res: never) => Promise<void>
 /** Mount the routes on a fake web server and return a request helper. */
 function serve(directory: string, run?: (argv: readonly string[], input?: string) => Promise<{ code: number | null; output: string }>,
-  access?: () => AccessAnswer, presets?: () => PresetAnswer) {
+  access?: () => AccessAnswer, presets?: () => PresetAnswer, onSync?: () => void) {
   let handler = async (_req: unknown, _res: unknown): Promise<void> => {}
   const host = { port: 3088, register: (route: { handler: (req: never, res: never) => Promise<void> }) => {
     handler = route.handler as unknown as (req: unknown, res: unknown) => Promise<void>
     return () => {}
   } }
-  registerNodeRoutes(host as never, directory, run, access, presets)
+  registerNodeRoutes(host as never, directory, run, access, presets, onSync)
   const request = async (method: string, path: string, payload?: unknown,
     headers: Record<string, string | undefined> = {}) => {
     let status = 0, text = ''
@@ -211,4 +211,15 @@ it('asks the hub about the chosen port, and reads the keepalive from the effecti
   expect(script).toContain('sshd_config')
   expect(portCheckArgs({ host: 'h', port: 2222, user: 'u', keyPath: '/k' })).toEqual(['ssh', '-o', 'BatchMode=yes',
     '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new', '-p', '2222', '-i', '/k', 'u@h', 'sh -s'])
+})
+
+it('syncs on demand, and says honestly when there is no connection to sync', async () => {
+  const directory = keysDir({})
+  let calls = 0
+  const withSync = await serve(directory, undefined, undefined, undefined, () => { calls++ })('POST', 'sync')
+  expect(withSync.status).toBe(200)
+  expect(withSync.body).toEqual({ synced: true })
+  expect(calls).toBe(1)
+  const without = await serve(directory)('POST', 'sync')
+  expect(without.body).toEqual({ synced: false })
 })

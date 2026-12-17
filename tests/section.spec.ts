@@ -23,7 +23,7 @@ const controller = (snapshot: unknown) => ({
 /** A snapshot the page can actually render a form from. */
 const ready = { status: 'ready' as const, value: { url: 'wss://hub.example', deviceId: 'pc', token: 'tok', roots: [],
   heartbeatMs: 15_000, reconnectMs: 1_000, ssh: {} }, base: undefined, user: undefined, revision: 1,
-  writable: true, mode: 'host' as const }
+  writable: true }
 
 it('names the settings entry after the patch row it configures', () => {
   expect(ENTRY_ID).toBe('dsh-foreman-node')
