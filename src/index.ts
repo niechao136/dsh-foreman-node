@@ -43,7 +43,7 @@ declare module '@deepseek-ai/cordis' {
  * is missing, and a device that cannot say what it is would be rejected. `tests/version.spec.ts` pins the two
  * together, because this constant silently drifted three releases behind.
  */
-export const VERSION = '0.9.0'
+export const VERSION = '0.9.1'
 
 /**
  * Configuration of one device, from the `dsh-foreman-node` entry in the profile's patch.
@@ -202,7 +202,7 @@ export async function apply(ctx: Context, raw: ConfigInput): Promise<void> {
     // package stays thin, and this plugin needs two members of that service, not its whole surface.
     const host = (child as unknown as { webServer: RouteHost }).webServer
     child.effect(() => registerNodeRoutes(host, sshDirectory(), undefined, () => accessOf(child, host),
-      () => presetsOf(child), () => running?.client.syncNow()))
+      () => presetsOf(child), () => running?.client.syncNow() === true))
     // This callback is the moment a token can first exist — the web server only now has a port for `accessOf` to
     // mint one for. A run that already started (and said its hello with no token) should not make the hub wait a
     // whole heartbeat to see it. `syncNow` is a no-op before the connection is open, so the early call is harmless.

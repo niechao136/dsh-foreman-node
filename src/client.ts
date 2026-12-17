@@ -123,9 +123,10 @@ export class NodeClient {
    * send at any time after the handshake, so this is a convenience for `page`, not a new protocol operation. Closed
    * or connecting is a no-op: the hello that opens the next connection carries the same facts.
    */
-  syncNow(): void {
-    if (this.socket === undefined || this.socket.readyState !== OPEN) return
+  syncNow(): boolean {
+    if (this.socket === undefined || this.socket.readyState !== OPEN) return false
     this.beat()
+    return true
   }
 
   /** Send a frame now if the connection is open. Returns whether it went out, so a caller can retry later. */
